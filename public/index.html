@@ -33,71 +33,57 @@
 <div class="wrap">
   <span class="badge">ONLINE · 中转站已就绪</span>
   <h1>AI 中转站 <span class="hl">⚡</span></h1>
-  <p class="sub">OpenAI 兼容协议反向转发 —— 把「目标站点」藏在 API Key 里，其余请求原样透传。</p>
+  <p class="sub">白名单 URL 代理 —— 用 <code>?url=</code> 指定目标地址，方法 / 头 / body 原样透传，响应（含流式）原样回传。</p>
 
   <div class="card">
     <h2><span class="num">01</span>工作原理</h2>
-    <p>客户端请求中转站时，把 <b style="color:var(--txt)">目标站点</b> 用 <code>@</code> 附加到真实 API Key 后面：</p>
-    <pre><span class="k">Authorization</span>: Bearer <span class="s">&lt;你的真实API Key&gt;@&lt;目标站点&gt;</span></pre>
-    <p>中转站只做两件事：</p>
+    <p>请求中转站时，在 URL 上附带 <b style="color:var(--txt)">目标地址</b>：</p>
+    <pre><span class="k">GET</span> https://<span class="s">你的部署域名</span>/?url=<span class="s">&lt;目标URL&gt;</span></pre>
+    <p>中转站只做三件事：</p>
     <ul>
-      <li>从 <code>Authorization</code> 中拆出 <b style="color:var(--txt)">真实 Key</b> 和 <b style="color:var(--txt)">目标站点</b>；</li>
-      <li>把请求转发到目标站点对应 API 地址，其余部分（路径、参数、请求体、思考配置、流式等）<b style="color:var(--txt)">原封不动透传</b>，再原样转回响应。</li>
+      <li>从 <code>?url=</code> 中取出 <b style="color:var(--txt)">目标地址</b>；</li>
+      <li>校验目标的 <b style="color:var(--txt)">hostname</b> 是否在 <b style="color:var(--txt)">白名单</b> 内（防止变成任意 URL 的开放代理）；</li>
+      <li>把<b style="color:var(--txt)">方法、请求头、请求体</b>原样透传给上游，再把上游响应（含流式）原样回传。</li>
     </ul>
-    <p style="margin-top:8px"><span class="tag">流式 SSE</span><span class="tag">thinking / reasoning</span><span class="tag">任何 OpenAI 兼容格式</span>全部照常支持。</p>
+    <p style="margin-top:8px"><span class="tag">流式 SSE</span><span class="tag">任意 HTTP 方法</span><span class="tag">CORS 预检</span>全部照常支持。</p>
   </div>
 
   <div class="card">
-    <h2><span class="num">02</span>怎么配置</h2>
-    <p>把你的客户端 <b style="color:var(--txt)">Base URL</b> 指向本部署域名，<b style="color:var(--txt)">API Key</b> 填成「真实Key@目标」即可：</p>
-    <pre><span class="c"># Base URL（客户端填这个）</span>
-https://<span class="s">你的部署域名</span>
+    <h2><span class="num">02</span>怎么用</h2>
+    <p>把你的请求目标改成中转站域名，并把真正的目标地址塞进 <code>?url=</code> 参数（记得 <b style="color:var(--txt)">URL 编码</b>）：</p>
+    <pre><span class="c"># 直接请求目标站点</span>
+https://token.sensenova.cn/v1/chat
 
-<span class="c"># API Key（客户端填这个，格式：真实Key@目标站点）</span>
-sk-<span class="s">你的真实Key</span>@openai.com
-sk-<span class="s">你的真实Key</span>@api.deepseek.com
-sk-<span class="s">你的真实Key</span>@https://api.moonshot.cn/v1</pre>
-    <p style="margin-top:10px">目标站点支持三种写法：</p>
-    <ul>
-      <li><code>openai.com</code> → 自动映射到 <code>https://api.openai.com</code></li>
-      <li><code>api.deepseek.com</code> → 自动补 <code>https://</code></li>
-      <li><code>https://xxx/v1</code> → 直接用完整基地址（可带路径前缀）</li>
-    </ul>
+<span class="c"># 改用中转站转发</span>
+https://<span class="s">你的部署域名</span>/?url=https%3A%2F%2Ftoken.sensenova.cn%2Fv1%2Fchat</pre>
+    <p style="margin-top:10px">其它请求头（如鉴权头）照常携带即可，中转站会原样透传：</p>
+    <pre><span class="k">POST</span> https://<span class="s">你的部署域名</span>/?url=https%3A%2F%2Ftoken.sensenova.cn%2Fv1%2Fchat
+<span class="k">Authorization</span>: Bearer <span class="s">你的真实Key</span>
+<span class="k">Content-Type</span>: application/json</pre>
   </div>
 
   <div class="card">
-    <h2><span class="num">03</span>内置目标站点映射</h2>
+    <h2><span class="num">03</span>白名单</h2>
+    <p>只有下列主机名的目标地址会被转发，其余一律返回 <code>403 Target host not allowed</code>：</p>
     <div class="grid">
       <div>
-        <p><span class="tag">openai.com</span>→ api.openai.com</p>
-        <p><span class="tag">anthropic.com</span>→ api.anthropic.com</p>
-        <p><span class="tag">deepseek.com</span>→ api.deepseek.com</p>
-        <p><span class="tag">moonshot.cn</span>→ api.moonshot.cn</p>
-        <p><span class="tag">groq.com</span>→ api.groq.com</p>
-        <p><span class="tag">mistral.ai</span>→ api.mistral.ai</p>
-        <p><span class="tag">openrouter.ai</span>→ openrouter.ai</p>
+        <p><span class="tag">token.sensenova.cn</span></p>
       </div>
       <div>
-        <p><span class="tag">siliconflow.cn</span>→ api.siliconflow.cn</p>
-        <p><span class="tag">bigmodel.cn</span>→ open.bigmodel.cn</p>
-        <p><span class="tag">volces.com</span>→ ark.cn-beijing.volces.com</p>
-        <p><span class="tag">qianfan.baidubce.com</span>→ qianfan.baidubce.com</p>
-        <p><span class="tag">z.ai</span>→ api.z.ai</p>
-        <p><span class="tag">gemini.google.com</span>→ generativelanguage.googleapis.com</p>
-        <p><span class="tag">minimax.chat</span>→ api.minimax.chat</p>
+        <p><span class="tag">developer.amd.com.cn</span></p>
       </div>
     </div>
-    <p style="margin-top:12px;font-size:13px;">想加更多站点，编辑 <code>functions/_lib/relay.js</code> 里的 <code>DOMAIN_MAP</code> 即可。</p>
+    <p style="margin-top:12px;font-size:13px;">想加更多目标，编辑 <code>functions/_lib/relay.js</code> 里的 <code>ALLOWED_HOSTS</code> 即可。</p>
   </div>
 
   <div class="card">
     <h2><span class="num">04</span>验证一下</h2>
-    <pre>curl https://<span class="s">你的部署域名</span>/v1/models \
-  -H "Authorization: Bearer sk-<span class="s">真实Key</span>@openai.com"</pre>
-    <p style="margin-top:8px">能返回模型列表，说明中转链路正常。<span class="ok">✓</span></p>
+    <pre>curl "https://<span class="s">你的部署域名</span>/?url=https%3A%2F%2Ftoken.sensenova.cn%2Fv1%2Fmodels" \
+  -H "Authorization: Bearer <span class="s">你的真实Key</span>"</pre>
+    <p style="margin-top:8px">能返回上游响应，说明中转链路正常。<span class="ok">✓</span></p>
   </div>
 
-  <p class="foot">AI 中转站 · 仅转发请求，不存储任何 Key 与内容</p>
+  <p class="foot">AI 中转站 · 白名单代理，仅转发请求，不存储任何 Key 与内容</p>
 </div>
 </body>
 </html>

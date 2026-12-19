@@ -1,51 +1,75 @@
-# AI 中转站 · OpenAI 兼容协议反向转发
+# AI 中转站 · 白名单 URL 代理
 
-Cloudflare **Pages + Pages Functions** 版。把「目标站点」藏在 API Key 里，其余请求（路径 / 参数 / 请求体 / 思考配置 / 流式 SSE）原样透传。
+Cloudflare **Pages + Pages Functions**。用 `?url=` 指定目标地址，方法 / 请求头 / 请求体原样透传，响应（含流式）原样回传。
 
 ## 工作原理
 
-客户端把目标站点用 `@` 附加到真实 API Key 后面：
+请求中转站时，在 URL 上附带目标地址：
 
 ```
-Authorization: Bearer <你的真实API Key>@<目标站点>
+GET https://<你的部署域名>/?url=<目标URL>
 ```
 
-例如：
+透视一下，中转站只做三件事：
+
+1. 从 `?url=` 取出目标地址；
+2. 校验目标 **hostname** 是否在 `ALLOWED_HOSTS` 白名单内（防止变成任意 URL 的开放代理）；
+3. 把 **方法 / 请求头 / 请求体** 原样透传给上游，再把响应（含流式 SSE）原样回传。
+
+## 使用示例
+
+```bash
+# 直接把目标 URL 放进 ?url=（记得 URL 编码）
+curl "https://<你的部署域名>/?url=https%3A%2F%2Ftoken.sensenova.cn%2Fv1%2Fchat" \
+  -H "Authorization: Bearer <真实Key>" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"xxx","messages":[]}'
+```
+
+- 请求头（含鉴权头）照常携带，中转站原样透传；
+- `GET / HEAD / POST` 均支持，另有 `OPTIONS` 预检（CORS）。
+
+## 白名单
+
+`functions/_lib/relay.js` 的 `ALLOWED_HOSTS`：
 
 ```
-sk-xxxxx@openai.com          → https://api.openai.com
-sk-xxxxx@api.deepseek.com    → https://api.deepseek.com
-sk-xxxxx@https://xxx/v1      → 直接使用该完整基地址（可带路径前缀）
+token.sensenova.cn
+developer.amd.com.cn
 ```
 
-中转站只做两件事：
-
-1. 从 `Authorization` 中拆出真实 Key 与目标站点；
-2. 把请求转发到目标站点对应 API 地址，响应原样回传。
+命中不到的目标一律 `403 Target host not allowed`。想加更多目标，改这个数组即可。
 
 ## 目录结构
 
 ```
 .
-├── wrangler.toml                    # Pages 配置（pages_build_output_dir = public）
+├── wrangler.toml                    # pages_build_output_dir = "public"
 ├── package.json
 ├── _routes.json                     # 所有路由进入 Functions
 ├── public/
 │   └── index.html                   # 说明页（静态资源）
 ├── functions/
-│   ├── _lib/relay.js                # 核心转发逻辑（DOMAIN_MAP、relay、鉴权解析）
-│   ├── _middleware.js               # 全局中间件：拦截带 Authorization 的请求
+│   ├── _lib/relay.js                # 核心逻辑：CORS / 白名单 / 转发
+│   ├── _middleware.js               # 全局中间件：任意路径都进代理
 │   ├── index.js                     # /
-│   ├── api.js                       # /api
-│   ├── api/index.js                 # /api/
+│   ├── api.js  api/index.js         # /api、/api/
 │   ├── v1.js                        # /v1
 │   └── v1/chat/completions.js       # /v1/chat/completions
 └── test-relay.mjs                   # 本地自测（node test-relay.mjs）
 ```
 
-> 说明：Pages Functions 文件路由只能匹配固定段数。为了让任意深度的路径（`/v1/models`、`/v1/embeddings` 等）都能走中转，
-> `functions/_middleware.js` 会对**所有**请求先过一遍：带 `Authorization` 且含 `@` 目标的请求直接在中转核心处理，
-> 其它请求再交回静态资源 / 其它函数。上面的具体路由文件是显式入口，便于按需扩展。
+> 所有入口最终都调用 `functions/_lib/relay.js` 的 `onRequest`，逻辑只有一份；
+> 具体路径文件只是显式入口，便于按需扩展。
+
+## 错误返回
+
+| 情况 | 状态码 | body |
+|---|---|---|
+| 缺少 `?url=` | 400 | `{"error":"Missing ?url= parameter"}` |
+| `?url=` 无法解析成 URL | 400 | `{"error":"Invalid target URL"}` |
+| 目标域名不在白名单 | 403 | `{"error":"Target host not allowed"}` |
+| 上游请求失败 | 502 | `{"error":"Proxy upstream fetch failed: ..."}` |
 
 ## 部署
 
@@ -58,30 +82,16 @@ npm run deploy   # 部署到 Cloudflare Pages
 
 ### 方式二：Cloudflare 控制台
 
-将本仓库连接为 Pages 项目：
+把本仓库连为 Pages 项目：
 
 - **构建命令**：留空
 - **构建输出目录**：`public`
 
-### 方式三：直接上传
-
-上传 `public/` 目录，并在同一项目下上传 `functions/`（Pages 控制台支持 Functions 目录）。
-
-## 内置目标站点映射
-
-`functions/_lib/relay.js` 的 `DOMAIN_MAP` 内置了：
-
-`openai.com`、`anthropic.com`、`deepseek.com`、`moonshot.cn`、`groq.com`、`mistral.ai`、`openrouter.ai`、
-`siliconflow.cn`、`bigmodel.cn`、`z.ai`、`dashscope.aliyuncs.com`、`volces.com`、`qianfan.baidubce.com`、
-`spark.xfyun.cn`、`lingyiwanwu.com`、`minimax.chat`、`gemini.google.com`、`hunyuan.tencent.com`
-
-想加更多站点，改这个映射表即可。
-
 ## 验证
 
 ```bash
-curl https://<你的部署域名>/v1/models \
-  -H "Authorization: Bearer sk-<真实Key>@openai.com"
+curl "https://<你的部署域名>/?url=https%3A%2F%2Ftoken.sensenova.cn%2Fv1%2Fmodels" \
+  -H "Authorization: Bearer <真实Key>"
 ```
 
-能返回模型列表，说明中转链路正常。
+能返回上游响应，说明中转链路正常。

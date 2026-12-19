@@ -1,4 +1,4 @@
-// /api 或 /api/ → 给习惯 /api 前缀的客户端入口，走中转。
-import { relayOrNext } from '../_lib/relay.js';
+// /api/ → 同样走 ?url= 白名单代理。
+import { onRequest as proxy } from '../_lib/relay.js';
 
-export const onRequest = (context) => relayOrNext(context);
+export const onRequest = (context) => proxy(context);

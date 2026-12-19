@@ -1,4 +1,4 @@
-// 根路径 "/"：带 Authorization 时走中转，否则交给静态 index.html。
-import { relayOrNext } from './_lib/relay.js';
+// 根路径 "/"：?url= 白名单代理入口。
+import { onRequest as proxy } from './_lib/relay.js';
 
-export const onRequest = (context) => relayOrNext(context);
+export const onRequest = (context) => proxy(context);

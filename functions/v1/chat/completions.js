@@ -1,4 +1,4 @@
-// /v1/chat/completions → 上游同名接口，流式 SSE 原样回传。
-import { relayOrNext } from '../../_lib/relay.js';
+// /v1/chat/completions → 同样走 ?url= 白名单代理。
+import { onRequest as proxy } from '../../_lib/relay.js';
 
-export const onRequest = (context) => relayOrNext(context);
+export const onRequest = (context) => proxy(context);

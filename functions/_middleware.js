@@ -1,4 +1,4 @@
-// 全局中间件：拦截所有带 Authorization 的请求（含任意路径），交给中转核心处理。
-import { relayOrNext } from './_lib/relay.js';
+// 全局中间件：任何路径都进 ?url= 白名单代理。
+import { onRequest as proxy } from './_lib/relay.js';
 
-export const onRequest = (context) => relayOrNext(context);
+export const onRequest = (context) => proxy(context);
