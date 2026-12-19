@@ -1,0 +1,11 @@
+{
+  "name": "ai-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI 中转站 · OpenAI 兼容协议反向转发（Cloudflare Pages + Functions）",
+  "scripts": {
+    "dev": "wrangler pages dev",
+    "deploy": "wrangler pages deploy"
+  }
+}
