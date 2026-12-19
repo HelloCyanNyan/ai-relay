@@ -1,6 +1,6 @@
 /**
  * ─────────────────────────────────────────────────────────────
- *  AI 中转站 · 白名单 URL 代理 (Cloudflare Pages Functions)
+ *  AI 中转站 · URL 代理 (Cloudflare Pages Functions)
  * ─────────────────────────────────────────────────────────────
  *  用法：
  *      <部署域名>/?url=<目标URL>
@@ -9,11 +9,11 @@
  *
  *  机制：
  *    - 从 ?url= 取出目标地址
- *    - 校验目标 hostname 在 ALLOWED_HOSTS 白名单内（防止变成开放代理）
+ *    - 校验目标地址是合法 URL
  *    - 方法 / 头 / body 原样透传，响应（含流式）原样回传
  *
- *  导出：ALLOWED_HOSTS / CORS_HEADERS / jsonError / proxyRequest /
- *        onRequest 系列入口（可直接作为 Pages Function 使用）
+ *  导出：CORS_HEADERS / jsonError / onRequest 系列入口
+ *        （可直接作为 Pages Function 使用）
  * ─────────────────────────────────────────────────────────────
  */
 
@@ -23,12 +23,6 @@ export const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, X-Requested-With',
   'Access-Control-Max-Age': '86400',
 };
-
-// 白名单：防止 Worker 变成任意 URL 的开放代理
-export const ALLOWED_HOSTS = [
-  'token.sensenova.cn',
-  'developer.amd.com.cn',
-];
 
 function jsonError(message, status = 400) {
   return new Response(JSON.stringify({ error: message }), {
@@ -94,15 +88,11 @@ export async function onRequest(context) {
     return jsonError('Missing ?url= parameter', 400);
   }
 
-  // 3. 校验目标域名在白名单内
-  let targetHost;
+  // 3. 校验目标是合法 URL
   try {
-    targetHost = new URL(targetUrl).hostname;
+    new URL(targetUrl);
   } catch {
     return jsonError('Invalid target URL', 400);
-  }
-  if (!ALLOWED_HOSTS.includes(targetHost)) {
-    return jsonError('Target host not allowed', 403);
   }
 
   // 4-5. 转发并透传响应
